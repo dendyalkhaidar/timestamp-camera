@@ -70,6 +70,8 @@ h2{font-size:14px;margin:0 0 6px}
   <input type="text" id="note" placeholder="Catatan / nama proyek / petugas">
   <div class="row"><label class="small">Posisi
     <select id="pos"><option value="bl">Kiri bawah</option><option value="br">Kanan bawah</option><option value="tl">Kiri atas</option><option value="tr">Kanan atas</option></select></label>
+    <label class="small">Alamat
+    <select id="fmt"><option value="s">Ringkas (tempat + jalan)</option><option value="f">Lengkap</option></select></label>
     <label class="small">Kualitas
     <select id="q"><option value=".95">Tinggi</option><option value=".85" selected>Sedang</option><option value=".7">Hemat</option></select></label>
   </div>
@@ -84,7 +86,7 @@ h2{font-size:14px;margin:0 0 6px}
 var $=function(i){return document.getElementById(i)};
 var v=$('v'),ov=$('ov'),msg=$('msg'),st=$('st'),gst=$('gst'),gal=$('gal');
 var stream=null,facing='environment',pos=null,count=0,dl=null;
-var opt={auto:1,date:1,time:1,gps:1,acc:1,alt:0,no:1,addr:'',note:'',pos:'bl',q:'.85',cam:''};
+var opt={fmt:'s',auto:1,date:1,time:1,gps:1,acc:1,alt:0,no:1,addr:'',note:'',pos:'bl',q:'.85',cam:''};
 try{var s=JSON.parse(localStorage.getItem('kts')||'{}');for(var k in s)opt[k]=s[k];count=+localStorage.getItem('ktsn')||0}catch(e){}
 function save(){try{localStorage.setItem('kts',JSON.stringify(opt))}catch(e){}}
 document.querySelectorAll('input[data-k]').forEach(function(c){c.checked=!!opt[c.dataset.k];c.onchange=function(){opt[c.dataset.k]=c.checked?1:0;save();upd()}});
@@ -92,6 +94,7 @@ $('addr').value=opt.addr;$('note').value=opt.note;$('pos').value=opt.pos;$('q').
 $('addr').oninput=function(){opt.addr=this.value;save();upd()};
 $('note').oninput=function(){opt.note=this.value;save();upd()};
 $('pos').onchange=function(){opt.pos=this.value;save();upd()};
+$('fmt').value=opt.fmt;$('fmt').onchange=function(){opt.fmt=this.value;save();upd()};
 $('q').onchange=function(){opt.q=this.value;save()};
 
 if(window.claude&&claude.use){claude.use('downloads').then(function(d){dl=d}).catch(function(){})}
@@ -107,13 +110,19 @@ function lines(d,n){
   if(opt.gps)L.push(pos?'Lat '+pos.latitude.toFixed(6)+'  Lon '+pos.longitude.toFixed(6):'Lokasi GPS: belum tersedia');
   if(pos&&opt.acc&&opt.gps)L.push('Akurasi ±'+Math.round(pos.accuracy)+' m');
   if(pos&&opt.alt&&pos.altitude!=null)L.push('Ketinggian '+Math.round(pos.altitude)+' m');
-  wrap(opt.addr.trim()||(opt.auto&&aa)||'',40).forEach(function(t){L.push(t)});
+  wrap(opt.addr.trim()||(opt.auto&&addrText())||'',40).forEach(function(t){L.push(t)});
   if(opt.note.trim())L.push(opt.note.trim());
   if(opt.no)L.push('Foto #'+n);
   return L;
 }
-var last=null,aa='',busy=0,lt=0;
+var last=null,aa=null,busy=0,lt=0;
 function wrap(s,n){var o=[],c='';s.split(' ').forEach(function(w){if((c+' '+w).trim().length>n&&c){o.push(c);c=w}else c=(c+' '+w).trim()});if(c)o.push(c);return o}
+function addrText(){
+  if(!aa)return '';
+  var p=opt.fmt==='f'?[aa.place,aa.road,aa.area,aa.kec,aa.city,aa.state,aa.zip]:[aa.place,aa.road,aa.area,aa.city];
+  var t=p.filter(function(x,i){return x&&p.indexOf(x)===i}).join(', ');
+  return t||aa.full||'';
+}
 function dist(a,b){return Math.hypot((a.latitude-b.latitude)*111000,(a.longitude-b.longitude)*111000*Math.cos(a.latitude*Math.PI/180))}
 function rev(){
   if(!opt.auto||!pos||busy)return;
@@ -125,8 +134,9 @@ function rev(){
   fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=id&lat='+c.latitude+'&lon='+c.longitude)
   .then(function(r){return r.json()}).then(function(j){
     var a=j.address||{};
-    var p=[a.road,a.neighbourhood||a.hamlet,a.village||a.suburb,a.city_district||a.county,a.city||a.town||a.regency||a.municipality,a.state,a.postcode].filter(Boolean);
-    aa=p.length?p.join(', '):(j.display_name||'');last=c;upd();
+    var pl=j.name||a.amenity||a.shop||a.tourism||a.leisure||a.office||a.building||'';if(pl==='yes')pl='';
+    aa={place:pl,road:(a.road||'')+(a.road&&a.house_number?' No. '+a.house_number:''),area:a.village||a.suburb||a.neighbourhood||a.hamlet||'',kec:a.city_district||a.county||'',city:a.city||a.town||a.regency||a.municipality||'',state:a.state||'',zip:a.postcode||'',full:j.display_name||''};
+    last=c;upd();
   }).catch(function(){}).then(function(){busy=0});
 }
 function upd(){var L=lines(new Date(),count+1);ov.textContent=L.join('\n');ov.style.display=L.length?'block':'none';
