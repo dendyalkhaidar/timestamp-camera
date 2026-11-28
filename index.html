@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kamera Timestamp</title>
+<meta name="theme-color" content="#0b6bcb">
+<meta name="description" content="Kamera dengan timestamp tanggal, jam, GPS, dan alamat otomatis">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kamera TS">
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--tx:#14171c;--mu:#5d6673;--ac:#0b6bcb;--bd:#d9dde3;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101215;--card:#1a1d22;--tx:#eceff3;--mu:#9aa3af;--ac:#4a9df0;--bd:#2c313a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#101215;--card:#1a1d22;--tx:#eceff3;--mu:#9aa3af;--ac:#4a9df0;--bd:#2c313a;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:980px;margin:0 auto;padding:12px;display:grid;gap:12px;grid-template-columns:1fr}
+@media(min-width:860px){main{grid-template-columns:1.6fr 1fr}}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px}
+h1{font-size:18px;margin:0 0 8px}
+.view{position:relative;background:#000;border-radius:12px;overflow:hidden;aspect-ratio:4/3;display:flex;align-items:center;justify-content:center}
+video{width:100%;height:100%;object-fit:contain}
+.ov{position:absolute;left:8px;bottom:8px;max-width:calc(100% - 16px);background:rgba(0,0,0,.55);color:#fff;padding:6px 9px;border-radius:6px;font:12px/1.35 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;pointer-events:none}
+.msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:#ddd;padding:20px;font-size:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+button,select,input[type=text]{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:9px 12px}
+button{cursor:pointer}button.p{background:var(--ac);color:#fff;border-color:var(--ac);font-weight:600}
+button.shot{flex:1;min-width:140px;padding:13px;font-size:16px}
+button:disabled{opacity:.5}
+label.ck{display:flex;gap:8px;align-items:center;padding:4px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+input[type=text]{width:100%;margin-top:6px}
+.small{color:var(--mu);font-size:12.5px}
+.gal{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.gal img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;cursor:pointer;border:1px solid var(--bd)}
+h2{font-size:14px;margin:0 0 6px}
+</style>
+</head>
+<body>
+<main>
+<section class="card">
+  <h1>Kamera Timestamp</h1>
+  <div class="view"><video id="v" playsinline muted autoplay></video><div class="msg" id="msg">Tekan “Nyalakan Kamera”</div><div class="ov" id="ov"></div></div>
+  <div class="row">
+    <button class="p" id="start">Nyalakan Kamera</button>
+    <select id="cams" hidden></select>
+    <button id="flip" hidden>Putar Kamera</button>
+    <button id="inst" hidden>⬇ Instal Aplikasi</button>
+  </div>
+  <div class="row"><button class="p shot" id="shot" disabled>📷 Ambil Foto</button></div>
+  <p class="small" id="st"></p>
+</section>
+<section class="card">
+  <h2>Isi timestamp</h2>
+  <div class="grid">
+    <label class="ck"><input type="checkbox" data-k="date" checked> Tanggal</label>
+    <label class="ck"><input type="checkbox" data-k="time" checked> Jam</label>
+    <label class="ck"><input type="checkbox" data-k="gps" checked> Koordinat GPS</label>
+    <label class="ck"><input type="checkbox" data-k="acc" checked> Akurasi GPS</label>
+    <label class="ck"><input type="checkbox" data-k="alt"> Ketinggian</label>
+    <label class="ck"><input type="checkbox" data-k="no" checked> Nomor foto</label>
+    <label class="ck"><input type="checkbox" data-k="auto" checked> Alamat otomatis (GPS)</label>
+  </div>
+  <input type="text" id="addr" placeholder="Alamat manual (kosongkan = pakai otomatis)">
+  <input type="text" id="note" placeholder="Catatan / nama proyek / petugas">
+  <div class="row"><label class="small">Posisi
+    <select id="pos"><option value="bl">Kiri bawah</option><option value="br">Kanan bawah</option><option value="tl">Kiri atas</option><option value="tr">Kanan atas</option></select></label>
+    <label class="small">Kualitas
+    <select id="q"><option value=".95">Tinggi</option><option value=".85" selected>Sedang</option><option value=".7">Hemat</option></select></label>
+  </div>
+  <p class="small" id="gst">GPS: menunggu izin…</p>
+  <h2 style="margin-top:12px">Hasil foto (tap untuk simpan)</h2>
+  <div class="gal" id="gal"></div>
+  <p class="small" id="hint"></p>
+</section>
+</main>
+<script>
+(function(){
+var $=function(i){return document.getElementById(i)};
+var v=$('v'),ov=$('ov'),msg=$('msg'),st=$('st'),gst=$('gst'),gal=$('gal');
+var stream=null,facing='environment',pos=null,count=0,dl=null;
+var opt={auto:1,date:1,time:1,gps:1,acc:1,alt:0,no:1,addr:'',note:'',pos:'bl',q:'.85',cam:''};
+try{var s=JSON.parse(localStorage.getItem('kts')||'{}');for(var k in s)opt[k]=s[k];count=+localStorage.getItem('ktsn')||0}catch(e){}
+function save(){try{localStorage.setItem('kts',JSON.stringify(opt))}catch(e){}}
+document.querySelectorAll('input[data-k]').forEach(function(c){c.checked=!!opt[c.dataset.k];c.onchange=function(){opt[c.dataset.k]=c.checked?1:0;save();upd()}});
+$('addr').value=opt.addr;$('note').value=opt.note;$('pos').value=opt.pos;$('q').value=opt.q;
+$('addr').oninput=function(){opt.addr=this.value;save();upd()};
+$('note').oninput=function(){opt.note=this.value;save();upd()};
+$('pos').onchange=function(){opt.pos=this.value;save();upd()};
+$('q').onchange=function(){opt.q=this.value;save()};
+
+if(window.claude&&claude.use){claude.use('downloads').then(function(d){dl=d}).catch(function(){})}
+
+var BLN=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+var HRI=['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
+function p2(n){return (n<10?'0':'')+n}
+function tz(d){var o=-d.getTimezoneOffset();if(o===420)return 'WIB';if(o===480)return 'WITA';if(o===540)return 'WIT';var h=o/60;return 'UTC'+(h>=0?'+':'-')+Math.abs(h)}
+function lines(d,n){
+  var L=[];
+  if(opt.time)L.push(p2(d.getHours())+':'+p2(d.getMinutes())+':'+p2(d.getSeconds())+' '+tz(d));
+  if(opt.date)L.push(HRI[d.getDay()]+', '+d.getDate()+' '+BLN[d.getMonth()]+' '+d.getFullYear());
+  if(opt.gps)L.push(pos?'Lat '+pos.latitude.toFixed(6)+'  Lon '+pos.longitude.toFixed(6):'Lokasi GPS: belum tersedia');
+  if(pos&&opt.acc&&opt.gps)L.push('Akurasi ±'+Math.round(pos.accuracy)+' m');
+  if(pos&&opt.alt&&pos.altitude!=null)L.push('Ketinggian '+Math.round(pos.altitude)+' m');
+  wrap(opt.addr.trim()||(opt.auto&&aa)||'',40).forEach(function(t){L.push(t)});
+  if(opt.note.trim())L.push(opt.note.trim());
+  if(opt.no)L.push('Foto #'+n);
+  return L;
+}
+var last=null,aa='',busy=0,lt=0;
+function wrap(s,n){var o=[],c='';s.split(' ').forEach(function(w){if((c+' '+w).trim().length>n&&c){o.push(c);c=w}else c=(c+' '+w).trim()});if(c)o.push(c);return o}
+function dist(a,b){return Math.hypot((a.latitude-b.latitude)*111000,(a.longitude-b.longitude)*111000*Math.cos(a.latitude*Math.PI/180))}
+function rev(){
+  if(!opt.auto||!pos||busy)return;
+  var now=Date.now();
+  if(now-lt<5000)return;
+  if(last&&dist(last,pos)<30)return;
+  busy=1;lt=now;
+  var c={latitude:pos.latitude,longitude:pos.longitude};
+  fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=id&lat='+c.latitude+'&lon='+c.longitude)
+  .then(function(r){return r.json()}).then(function(j){
+    var a=j.address||{};
+    var p=[a.road,a.neighbourhood||a.hamlet,a.village||a.suburb,a.city_district||a.county,a.city||a.town||a.regency||a.municipality,a.state,a.postcode].filter(Boolean);
+    aa=p.length?p.join(', '):(j.display_name||'');last=c;upd();
+  }).catch(function(){}).then(function(){busy=0});
+}
+function upd(){var L=lines(new Date(),count+1);ov.textContent=L.join('\n');ov.style.display=L.length?'block':'none';
+  var p=opt.pos;ov.style.top=p[0]==='t'?'8px':'auto';ov.style.bottom=p[0]==='b'?'8px':'auto';ov.style.left=p[1]==='l'?'8px':'auto';ov.style.right=p[1]==='r'?'8px':'auto'}
+setInterval(upd,1000);setInterval(rev,10000);upd();
+
+function geo(){
+  if(!navigator.geolocation){gst.textContent='GPS: tidak didukung di perangkat ini';return}
+  navigator.geolocation.watchPosition(function(p){pos=p.coords;setTimeout(rev,0);gst.textContent='GPS aktif, akurasi ±'+Math.round(pos.accuracy)+' m';upd()},
+  function(e){gst.textContent='GPS: '+(e.code===1?'izin ditolak (foto tetap jalan tanpa koordinat)':'gagal membaca lokasi')},
+  {enableHighAccuracy:true,maximumAge:5000,timeout:20000});
+}
+
+async function open(){
+  if(stream)stream.getTracks().forEach(function(t){t.stop()});
+  var c={width:{ideal:1920},height:{ideal:1080}};
+  if(opt.cam)c.deviceId={exact:opt.cam};else c.facingMode=facing;
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:c,audio:false});
+  }catch(e){
+    if(opt.cam){opt.cam='';return open()}
+    msg.style.display='flex';
+    msg.textContent=e&&e.name==='NotAllowedError'?'Izin kamera ditolak. Izinkan kamera lewat ikon gembok di address bar, lalu coba lagi. Jika tetap gagal, buka halaman ini di tab baru/Chrome.':'Kamera tidak bisa dibuka ('+(e&&e.name||'error')+'). Pastikan tidak dipakai aplikasi lain.';
+    return;
+  }
+  v.srcObject=stream;msg.style.display='none';$('shot').disabled=false;$('start').textContent='Mulai Ulang';
+  var t=stream.getVideoTracks()[0],se=t.getSettings();
+  st.textContent='Kamera: '+(t.label||'-')+' · '+se.width+'×'+se.height;
+  try{
+    var ds=(await navigator.mediaDevices.enumerateDevices()).filter(function(d){return d.kind==='videoinput'});
+    var sel=$('cams');sel.innerHTML='';
+    ds.forEach(function(d,i){var o=document.createElement('option');o.value=d.deviceId;o.textContent=d.label||('Kamera '+(i+1));sel.appendChild(o)});
+    sel.value=se.deviceId||'';sel.hidden=ds.length<2;$('flip').hidden=ds.length<2;
+  }catch(e){}
+  if(!pos&&!window._g){window._g=1;geo()}
+}
+$('start').onclick=function(){if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){msg.textContent='Browser ini tidak mendukung kamera.';return}open()};
+$('cams').onchange=function(){opt.cam=this.value;save();open()};
+$('flip').onclick=function(){opt.cam='';facing=facing==='environment'?'user':'environment';open()};
+
+function snap(){
+  if(!v.videoWidth)return;
+  var w=v.videoWidth,h=v.videoHeight,cv=document.createElement('canvas');cv.width=w;cv.height=h;
+  var x=cv.getContext('2d');x.drawImage(v,0,0,w,h);
+  var now=new Date(),n=count+1,L=lines(now,n);
+  if(L.length){
+    var fs=Math.max(14,Math.round(Math.min(w,h)*0.032)),lh=Math.round(fs*1.3),pd=Math.round(fs*0.6);
+    x.textBaseline='top';
+    var mw=0;L.forEach(function(t,i){x.font=(i===0&&opt.time?'bold '+Math.round(fs*1.5):fs)+'px ui-monospace,Menlo,Consolas,monospace';mw=Math.max(mw,x.measureText(t).width)});
+    var bw=Math.min(w-pd,mw+pd*2),bh=L.length*lh+pd*2+(opt.time?Math.round(fs*0.5):0);
+    var bx=opt.pos[1]==='l'?pd/2:w-bw-pd/2,by=opt.pos[0]==='t'?pd/2:h-bh-pd/2;
+    x.fillStyle='rgba(0,0,0,0.55)';x.fillRect(bx,by,bw,bh);
+    x.fillStyle='#fff';var y=by+pd;
+    L.forEach(function(t,i){var big=i===0&&opt.time;x.font=(big?'bold '+Math.round(fs*1.5):fs)+'px ui-monospace,Menlo,Consolas,monospace';x.fillText(t,bx+pd,y,bw-pd*2);y+=big?Math.round(lh*1.4):lh});
+  }
+  cv.toBlob(function(b){
+    if(!b)return;count=n;try{localStorage.setItem('ktsn',count)}catch(e){}
+    var name='IMG_'+now.getFullYear()+p2(now.getMonth()+1)+p2(now.getDate())+'_'+p2(now.getHours())+p2(now.getMinutes())+p2(now.getSeconds())+'.jpg';
+    addThumb(b,name);saveFile(b,name);upd();
+  },'image/jpeg',parseFloat(opt.q));
+}
+function addThumb(b,name){
+  var im=new Image();im.src=URL.createObjectURL(b);im.title=name;im.onclick=function(){saveFile(b,name)};
+  gal.insertBefore(im,gal.firstChild);while(gal.children.length>12){URL.revokeObjectURL(gal.lastChild.src);gal.removeChild(gal.lastChild)}
+}
+async function saveFile(b,name){
+  var h=$('hint');
+  try{
+    if(dl){await dl.save({filename:name,data:b});h.textContent='Disimpan: '+name;return}
+    var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();a.remove();h.textContent='Disimpan: '+name;
+  }catch(e){h.textContent=(e&&e.code==='declined')?'Penyimpanan dibatalkan.':'Gagal menyimpan, coba tap fotonya lagi.'}
+}
+$('shot').onclick=snap;
+document.addEventListener('keydown',function(e){if(e.code==='Space'&&e.target.tagName!=='INPUT'&&!$('shot').disabled){e.preventDefault();snap()}});
+})();
+</script>
+<script>
+(function(){
+var ev=null,b=document.getElementById('inst');
+window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();ev=e;b.hidden=false});
+b.onclick=function(){if(!ev)return;ev.prompt();ev.userChoice.then(function(){ev=null;b.hidden=true})};
+window.addEventListener('appinstalled',function(){b.hidden=true});
+if('serviceWorker' in navigator)window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});
+})();
+</script>
+</body>
+</html>
