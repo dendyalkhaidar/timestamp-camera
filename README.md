@@ -17,3 +17,10 @@ Kamera web (PWA) dengan timestamp di foto: tanggal, jam, koordinat GPS, akurasi,
 - Wajib HTTPS (GitHub Pages sudah HTTPS) supaya kamera dan GPS bisa dipakai.
 - Alamat otomatis memakai OpenStreetMap Nominatim, butuh internet. Data alamat OSM di Indonesia kadang kurang lengkap.
 - Update aplikasi: ganti file `index.html` di repo, lalu buka ulang aplikasi (dua kali jika belum berubah).
+
+## Mode offline
+- Setelah dibuka sekali dengan internet, seluruh aplikasi tersimpan di perangkat dan bisa dipakai tanpa internet.
+- Foto otomatis tersimpan di **Galeri aplikasi** (IndexedDB browser), tidak perlu diunduh. Buka foto lalu pilih Unduh/Bagikan kalau perlu salinan di perangkat.
+- Foto di galeri aplikasi hilang jika data situs dihapus atau aplikasi di-uninstall. Unduh dulu foto penting.
+- Offline: jam, tanggal, dan koordinat GPS tetap jalan. Alamat otomatis butuh internet.
+- Update: perubahan baru muncul pada pembukaan kedua setelah file di GitHub diganti.

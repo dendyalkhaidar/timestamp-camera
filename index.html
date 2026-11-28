@@ -39,6 +39,11 @@ input[type=text]{width:100%;margin-top:6px}
 .gal{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
 .gal img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;cursor:pointer;border:1px solid var(--bd)}
 h2{font-size:14px;margin:0 0 6px}
+.gal{max-height:340px;overflow:auto}
+#vw{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:9;display:flex;align-items:center;justify-content:center;padding:calc(12px + env(safe-area-inset-top,0px)) 12px calc(12px + env(safe-area-inset-bottom,0px))}
+#vw[hidden]{display:none}
+.vb{max-width:720px;width:100%;max-height:100%;overflow:auto;background:var(--card);border-radius:14px;padding:10px}
+#vi{width:100%;max-height:65vh;object-fit:contain;border-radius:8px;background:#000}
 </style>
 </head>
 <body>
@@ -65,6 +70,7 @@ h2{font-size:14px;margin:0 0 6px}
     <label class="ck"><input type="checkbox" data-k="alt"> Ketinggian</label>
     <label class="ck"><input type="checkbox" data-k="no" checked> Nomor foto</label>
     <label class="ck"><input type="checkbox" data-k="auto" checked> Alamat otomatis (GPS)</label>
+    <label class="ck"><input type="checkbox" data-k="dl"> Unduh otomatis tiap foto</label>
   </div>
   <input type="text" id="addr" placeholder="Alamat manual (kosongkan = pakai otomatis)">
   <input type="text" id="note" placeholder="Catatan / nama proyek / petugas">
@@ -76,17 +82,19 @@ h2{font-size:14px;margin:0 0 6px}
     <select id="q"><option value=".95">Tinggi</option><option value=".85" selected>Sedang</option><option value=".7">Hemat</option></select></label>
   </div>
   <p class="small" id="gst">GPS: menunggu izin…</p>
-  <h2 style="margin-top:12px">Hasil foto (tap untuk simpan)</h2>
+  <h2 style="margin-top:12px">Galeri aplikasi (<span id="cnt">0</span> foto, tap untuk buka)</h2>
   <div class="gal" id="gal"></div>
   <p class="small" id="hint"></p>
+  <p class="small" id="stor"></p>
 </section>
 </main>
+<div id="vw" hidden><div class="vb"><img id="vi" alt=""><div class="row"><button class="p" id="vdl">Unduh</button><button id="vsh">Bagikan</button><button id="vrm">Hapus</button><button id="vx">Tutup</button></div><p class="small" id="vm"></p></div></div>
 <script>
 (function(){
 var $=function(i){return document.getElementById(i)};
 var v=$('v'),ov=$('ov'),msg=$('msg'),st=$('st'),gst=$('gst'),gal=$('gal');
 var stream=null,facing='environment',pos=null,count=0,dl=null;
-var opt={fmt:'s',auto:1,date:1,time:1,gps:1,acc:1,alt:0,no:1,addr:'',note:'',pos:'bl',q:'.85',cam:''};
+var opt={dl:0,fmt:'s',auto:1,date:1,time:1,gps:1,acc:1,alt:0,no:1,addr:'',note:'',pos:'bl',q:'.85',cam:''};
 try{var s=JSON.parse(localStorage.getItem('kts')||'{}');for(var k in s)opt[k]=s[k];count=+localStorage.getItem('ktsn')||0}catch(e){}
 function save(){try{localStorage.setItem('kts',JSON.stringify(opt))}catch(e){}}
 document.querySelectorAll('input[data-k]').forEach(function(c){c.checked=!!opt[c.dataset.k];c.onchange=function(){opt[c.dataset.k]=c.checked?1:0;save();upd()}});
@@ -137,7 +145,7 @@ function rev(){
     var pl=j.name||a.amenity||a.shop||a.tourism||a.leisure||a.office||a.building||'';if(pl==='yes')pl='';
     aa={place:pl,road:(a.road||'')+(a.road&&a.house_number?' No. '+a.house_number:''),area:a.village||a.suburb||a.neighbourhood||a.hamlet||'',kec:a.city_district||a.county||'',city:a.city||a.town||a.regency||a.municipality||'',state:a.state||'',zip:a.postcode||'',full:j.display_name||''};
     last=c;upd();
-  }).catch(function(){}).then(function(){busy=0});
+  }).catch(function(){aa=null;last=null;upd()}).then(function(){busy=0});
 }
 function upd(){var L=lines(new Date(),count+1);ov.textContent=L.join('\n');ov.style.display=L.length?'block':'none';
   var p=opt.pos;ov.style.top=p[0]==='t'?'8px':'auto';ov.style.bottom=p[0]==='b'?'8px':'auto';ov.style.left=p[1]==='l'?'8px':'auto';ov.style.right=p[1]==='r'?'8px':'auto'}
@@ -195,13 +203,28 @@ function snap(){
   cv.toBlob(function(b){
     if(!b)return;count=n;try{localStorage.setItem('ktsn',count)}catch(e){}
     var name='IMG_'+now.getFullYear()+p2(now.getMonth()+1)+p2(now.getDate())+'_'+p2(now.getHours())+p2(now.getMinutes())+p2(now.getSeconds())+'.jpg';
-    addThumb(b,name);saveFile(b,name);upd();
+    mkThumb(cv).then(function(th){var rec={name:name,time:now.getTime(),blob:b,th:th,lat:pos?pos.latitude:null,lon:pos?pos.longitude:null};return tx('readwrite',function(s){return s.add(rec)}).then(function(id){rec.id=id;addThumb(rec,true);est()})}).catch(function(){$('hint').textContent='Gagal menyimpan ke galeri aplikasi (penyimpanan penuh/diblokir). Foto diunduh saja.';saveFile(b,name)});
+    if(opt.dl)saveFile(b,name);upd();
   },'image/jpeg',parseFloat(opt.q));
 }
-function addThumb(b,name){
-  var im=new Image();im.src=URL.createObjectURL(b);im.title=name;im.onclick=function(){saveFile(b,name)};
-  gal.insertBefore(im,gal.firstChild);while(gal.children.length>12){URL.revokeObjectURL(gal.lastChild.src);gal.removeChild(gal.lastChild)}
+var dbp;
+function idb(){return dbp||(dbp=new Promise(function(res,rej){var r=indexedDB.open('kts',1);r.onupgradeneeded=function(){r.result.createObjectStore('p',{keyPath:'id',autoIncrement:true})};r.onsuccess=function(){res(r.result)};r.onerror=function(){rej(r.error)}}))}
+function tx(m,f){return idb().then(function(d){return new Promise(function(res,rej){var t=d.transaction('p',m),q=f(t.objectStore('p'));t.oncomplete=function(){res(q&&q.result)};t.onerror=function(){rej(t.error)};t.onabort=function(){rej(t.error)}})})}
+function mkThumb(cv){var k=240/Math.max(cv.width,cv.height),t=document.createElement('canvas');t.width=Math.round(cv.width*k);t.height=Math.round(cv.height*k);t.getContext('2d').drawImage(cv,0,0,t.width,t.height);return new Promise(function(r){t.toBlob(r,'image/jpeg',.7)})}
+function addThumb(r,top){
+  var im=new Image();im.src=URL.createObjectURL(r.th);im.title=r.name;im.dataset.id=r.id;im.onclick=function(){show(r)};
+  if(top)gal.insertBefore(im,gal.firstChild);else gal.appendChild(im);
+  $('cnt').textContent=gal.children.length;
 }
+var cur=null,vurl=null;
+function show(r){cur=r;if(vurl)URL.revokeObjectURL(vurl);vurl=URL.createObjectURL(r.blob);$('vi').src=vurl;$('vm').textContent=r.name+' · '+Math.round(r.blob.size/1024)+' KB';$('vw').hidden=false}
+$('vx').onclick=function(){$('vw').hidden=true};
+$('vdl').onclick=function(){if(cur)saveFile(cur.blob,cur.name)};
+$('vsh').onclick=function(){if(!cur)return;var f=new File([cur.blob],cur.name,{type:'image/jpeg'});if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f]}).catch(function(){});else $('vm').textContent='Bagikan tidak didukung di browser ini, pakai Unduh.'};
+$('vrm').onclick=function(){if(!cur||!confirm('Hapus foto ini dari aplikasi?'))return;var id=cur.id;tx('readwrite',function(s){return s.delete(id)}).then(function(){var el=gal.querySelector('[data-id="'+id+'"]');if(el){URL.revokeObjectURL(el.src);el.remove()}$('cnt').textContent=gal.children.length;$('vw').hidden=true;est()})};
+function est(){if(navigator.storage&&navigator.storage.estimate)navigator.storage.estimate().then(function(e){$('stor').textContent='Penyimpanan aplikasi: '+Math.round(e.usage/1048576)+' MB terpakai dari ±'+Math.round(e.quota/1048576)+' MB'}).catch(function(){})}
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(function(){});
+tx('readonly',function(s){return s.getAll()}).then(function(a){a.sort(function(x,y){return y.time-x.time});a.forEach(function(r){addThumb(r)});est()}).catch(function(){});
 async function saveFile(b,name){
   var h=$('hint');
   try{
